@@ -1,0 +1,471 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>URL Shortener + QR Generator</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Syne:wght@400;600;700;800&display=swap" rel="stylesheet" />
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #0a0a0f;
+    --surface: #13131a;
+    --surface2: #1c1c26;
+    --surface3: #242432;
+    --border: rgba(255,255,255,0.07);
+    --border2: rgba(255,255,255,0.13);
+    --accent: #7c6af7;
+    --accent2: #a89ff9;
+    --accent-glow: rgba(124,106,247,0.2);
+    --green: #4ade80;
+    --green-bg: rgba(74,222,128,0.1);
+    --red: #f87171;
+    --red-bg: rgba(248,113,113,0.1);
+    --text: #f0f0f8;
+    --text2: #9090a8;
+    --text3: #5a5a72;
+    --mono: 'DM Mono', monospace;
+    --sans: 'Syne', sans-serif;
+    --radius: 14px;
+    --radius-sm: 8px;
+  }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--sans);
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 2rem 1rem 4rem;
+    position: relative;
+    overflow-x: hidden;
+  }
+
+  body::before {
+    content: '';
+    position: fixed;
+    top: -200px; left: 50%;
+    transform: translateX(-50%);
+    width: 700px; height: 500px;
+    background: radial-gradient(ellipse, rgba(124,106,247,0.13) 0%, transparent 70%);
+    pointer-events: none; z-index: 0;
+  }
+
+  .container { width: 100%; max-width: 740px; position: relative; z-index: 1; }
+
+  header { text-align: center; padding: 3rem 0 2.5rem; }
+
+  .badge {
+    display: inline-flex; align-items: center; gap: 7px;
+    font-family: var(--mono); font-size: 11px; letter-spacing: .1em; text-transform: uppercase;
+    color: var(--accent2); border: 1px solid rgba(124,106,247,0.3);
+    background: rgba(124,106,247,0.08); padding: 5px 14px; border-radius: 100px; margin-bottom: 1.25rem;
+  }
+  .badge-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); animation: pulse 2s infinite; }
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.3} }
+
+  h1 {
+    font-size: clamp(2rem, 5vw, 3rem); font-weight: 800; line-height: 1.1; letter-spacing: -.02em;
+    background: linear-gradient(135deg, #fff 0%, var(--accent2) 100%);
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;
+    margin-bottom: .75rem;
+  }
+  .subtitle { font-size: 15px; color: var(--text2); line-height: 1.6; }
+
+  .card {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 20px; padding: 2rem; margin-bottom: 1rem;
+  }
+
+  .input-label {
+    font-family: var(--mono); font-size: 11px; letter-spacing: .08em; text-transform: uppercase;
+    color: var(--text3); margin-bottom: 8px; display: block;
+  }
+
+  .url-row { display: flex; gap: 10px; margin-bottom: 1rem; }
+
+  .url-input {
+    flex: 1; background: var(--surface2); border: 1px solid var(--border2);
+    border-radius: var(--radius-sm); padding: 14px 16px;
+    font-family: var(--mono); font-size: 13px; color: var(--text); outline: none;
+    transition: border-color .2s, box-shadow .2s;
+  }
+  .url-input::placeholder { color: var(--text3); }
+  .url-input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-glow); }
+
+  .btn-shorten {
+    background: var(--accent); color: #fff; border: none; cursor: pointer;
+    font-family: var(--sans); font-size: 14px; font-weight: 700;
+    padding: 14px 26px; border-radius: var(--radius-sm); white-space: nowrap;
+    transition: transform .15s, box-shadow .2s, background .2s;
+    box-shadow: 0 4px 20px var(--accent-glow);
+  }
+  .btn-shorten:hover { background: #9080fa; transform: translateY(-1px); box-shadow: 0 8px 28px rgba(124,106,247,.4); }
+  .btn-shorten:active { transform: scale(.97); }
+
+  .alias-row { display: flex; align-items: center; }
+  .alias-prefix {
+    font-family: var(--mono); font-size: 12px; color: var(--text2);
+    background: var(--surface3); border: 1px solid var(--border2); border-right: none;
+    border-radius: var(--radius-sm) 0 0 var(--radius-sm); padding: 10px 12px; white-space: nowrap;
+  }
+  .alias-input {
+    flex: 1; background: var(--surface2); border: 1px solid var(--border2);
+    border-radius: 0 var(--radius-sm) var(--radius-sm) 0; padding: 10px 14px;
+    font-family: var(--mono); font-size: 13px; color: var(--accent2); outline: none;
+    transition: border-color .2s, box-shadow .2s;
+  }
+  .alias-input::placeholder { color: var(--text3); }
+  .alias-input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-glow); }
+
+  .error-bar {
+    display: none; align-items: center; gap: 8px;
+    background: var(--red-bg); border: 1px solid rgba(248,113,113,0.25);
+    border-radius: var(--radius-sm); padding: 10px 14px; margin-bottom: 1rem;
+    font-family: var(--mono); font-size: 12px; color: var(--red);
+  }
+  .error-bar.show { display: flex; }
+
+  .results { display: none; gap: 1rem; grid-template-columns: 1fr 1fr; margin-bottom: 1rem; }
+  .results.show { display: grid; animation: fadeUp .35s ease; }
+  @keyframes fadeUp { from{opacity:0;transform:translateY(14px)} to{opacity:1;transform:translateY(0)} }
+
+  .result-card {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: var(--radius); padding: 1.25rem;
+  }
+
+  .rc-label {
+    font-family: var(--mono); font-size: 10px; letter-spacing: .1em; text-transform: uppercase;
+    color: var(--text3); margin-bottom: 12px; display: flex; align-items: center; gap: 6px;
+  }
+  .rc-label::before { content:''; display:inline-block; width:6px; height:6px; border-radius:50%; background:var(--accent); }
+
+  .short-url {
+    font-family: var(--mono); font-size: 15px; font-weight: 500;
+    color: var(--accent2); margin-bottom: 6px; word-break: break-all;
+  }
+  .orig-url {
+    font-family: var(--mono); font-size: 11px; color: var(--text3);
+    word-break: break-all; margin-bottom: 14px; line-height: 1.6;
+    display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
+  }
+
+  .stats-row { display: flex; gap: 8px; margin-bottom: 14px; flex-wrap: wrap; }
+  .stat-pill {
+    background: var(--surface2); border: 1px solid var(--border);
+    border-radius: 100px; padding: 5px 12px; text-align: center;
+  }
+  .stat-pill .sn { display: block; font-family: var(--mono); font-size: 13px; font-weight: 500; color: var(--text); }
+  .stat-pill .sl { display: block; font-size: 9px; color: var(--text3); letter-spacing: .06em; text-transform: uppercase; font-family: var(--mono); }
+
+  .btn-copy {
+    display: inline-flex; align-items: center; gap: 8px;
+    background: var(--surface3); border: 1px solid var(--border2);
+    color: var(--text2); font-family: var(--mono); font-size: 12px;
+    padding: 8px 16px; border-radius: var(--radius-sm); cursor: pointer; transition: all .2s;
+  }
+  .btn-copy:hover { border-color: var(--accent); color: var(--accent2); background: rgba(124,106,247,0.08); }
+  .btn-copy.copied { border-color: var(--green); color: var(--green); background: var(--green-bg); }
+
+  /* QR CARD — clean white box */
+  .qr-card { display: flex; flex-direction: column; align-items: center; }
+
+  #qr-wrapper {
+    background: #ffffff;
+    padding: 14px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border2);
+    margin-bottom: 14px;
+    line-height: 0;  /* removes phantom gap below canvas */
+  }
+
+  /* qrcodejs renders into an img tag — show it */
+  #qr-wrapper img    { display: block !important; }
+  #qr-wrapper canvas { display: none  !important; }
+
+  .btn-dl {
+    display: inline-flex; align-items: center; gap: 8px;
+    background: var(--surface3); border: 1px solid var(--border2);
+    color: var(--text2); font-family: var(--mono); font-size: 12px;
+    padding: 8px 16px; border-radius: var(--radius-sm); cursor: pointer; transition: all .2s;
+    text-decoration: none; margin-bottom: 10px;
+  }
+  .btn-dl:hover { border-color: var(--accent); color: var(--accent2); }
+
+  .qr-size-row {
+    display: flex; align-items: center; gap: 10px; width: 100%;
+    font-family: var(--mono); font-size: 11px; color: var(--text3);
+  }
+  .qr-size-row input[type=range] { flex: 1; accent-color: var(--accent); }
+
+  .history-card {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: var(--radius); padding: 1.25rem; display: none;
+  }
+  .history-card.show { display: block; }
+  .history-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; }
+  .history-title { font-family: var(--mono); font-size: 11px; letter-spacing: .1em; text-transform: uppercase; color: var(--text3); }
+  .btn-clear { background: none; border: none; font-family: var(--mono); font-size: 11px; color: var(--red); cursor: pointer; opacity:.7; transition: opacity .15s; }
+  .btn-clear:hover { opacity: 1; }
+  .hist-list { display: flex; flex-direction: column; gap: 6px; }
+  .hist-item {
+    display: grid; grid-template-columns: 170px 1fr auto; align-items: center; gap: 12px;
+    background: var(--surface2); border: 1px solid var(--border);
+    border-radius: var(--radius-sm); padding: 10px 14px; cursor: pointer; transition: all .2s;
+  }
+  .hist-item:hover { border-color: var(--accent); background: rgba(124,106,247,0.05); }
+  .hi-short { font-family: var(--mono); font-size: 12px; color: var(--accent2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .hi-long  { font-family: var(--mono); font-size: 11px; color: var(--text3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .hi-clicks { font-family: var(--mono); font-size: 11px; color: var(--text3); white-space: nowrap; }
+
+  footer { margin-top: 3rem; text-align: center; font-family: var(--mono); font-size: 11px; color: var(--text3); letter-spacing: .05em; }
+
+  @media (max-width: 580px) {
+    .url-row { flex-direction: column; }
+    .results { grid-template-columns: 1fr; }
+    .hist-item { grid-template-columns: 1fr auto; }
+    .hi-long { display: none; }
+    .card { padding: 1.25rem; }
+  }
+</style>
+</head>
+<body>
+<div class="container">
+
+  <header>
+    <div class="badge"><span class="badge-dot"></span> Link tool</div>
+    <h1>Shrink. Share. Scan.</h1>
+    <p class="subtitle">Turn any long URL into a short link with a downloadable QR code — instantly.</p>
+  </header>
+
+  <div class="card">
+    <span class="input-label">Long URL</span>
+    <div class="url-row">
+      <input class="url-input" type="url" id="long-url" placeholder="https://your-very-long-link.com/paste-here" />
+      <button class="btn-shorten" onclick="shorten()">&#8594; Shorten</button>
+    </div>
+    <span class="input-label">Custom alias (optional)</span>
+    <div class="alias-row">
+      <span class="alias-prefix">short.link/</span>
+      <input class="alias-input" type="text" id="alias-input" placeholder="my-custom-slug" maxlength="30" />
+    </div>
+  </div>
+
+  <div class="error-bar" id="error-bar">&#9888; <span id="error-msg"></span></div>
+
+  <div class="results" id="results">
+
+    <div class="result-card">
+      <div class="rc-label">Short link ready</div>
+      <div class="short-url" id="short-display"></div>
+      <div class="orig-url"  id="orig-display"></div>
+      <div class="stats-row">
+        <div class="stat-pill"><span class="sn" id="stat-clicks">0</span><span class="sl">clicks</span></div>
+        <div class="stat-pill"><span class="sn" id="stat-saved">0</span><span class="sl">chars saved</span></div>
+        <div class="stat-pill"><span class="sn" id="stat-date">—</span><span class="sl">created</span></div>
+      </div>
+      <button class="btn-copy" id="copy-btn" onclick="copyUrl()">&#128203; Copy link</button>
+    </div>
+
+    <div class="result-card qr-card">
+      <div class="rc-label" style="align-self:flex-start">QR code</div>
+      <div id="qr-wrapper"></div>
+      <button class="btn-dl" onclick="downloadQR()">&#8595; Download PNG</button>
+      <div class="qr-size-row">
+        <span>Size</span>
+        <input type="range" id="qr-size" min="128" max="256" value="172" step="8"
+               oninput="resizeQR(this.value)" />
+        <span id="qr-size-lbl">172px</span>
+      </div>
+    </div>
+
+  </div>
+
+  <div class="history-card" id="history-card">
+    <div class="history-header">
+      <span class="history-title">recent links</span>
+      <button class="btn-clear" onclick="clearHistory()">clear all</button>
+    </div>
+    <div class="hist-list" id="hist-list"></div>
+  </div>
+
+  <footer>all data stays in your browser &mdash; nothing is sent to any server</footer>
+
+</div>
+
+<script>
+/* ── state ── */
+let history_arr = [];
+let currentUrl  = '';
+let qrSize      = 172;
+
+try { history_arr = JSON.parse(localStorage.getItem('gs_url_history') || '[]'); } catch(e) {}
+
+/* ── helpers ── */
+function randId(n) {
+  n = n || 6;
+  var out = '';
+  var chars = 'abcdefghijklmnopqrstuvwxyz0123456789';
+  for (var i = 0; i < n; i++) out += chars[Math.floor(Math.random() * chars.length)];
+  return out;
+}
+
+function showError(msg) {
+  document.getElementById('error-msg').textContent = msg;
+  document.getElementById('error-bar').classList.add('show');
+  setTimeout(function(){ document.getElementById('error-bar').classList.remove('show'); }, 4500);
+}
+
+/* ── QR ── */
+function buildQR(url, size) {
+  var wrapper = document.getElementById('qr-wrapper');
+  wrapper.innerHTML = '';                         // wipe previous
+  new QRCode(wrapper, {
+    text:          url,
+    width:         size,
+    height:        size,
+    colorDark:     '#111122',
+    colorLight:    '#ffffff',
+    correctLevel:  QRCode.CorrectLevel.M
+  });
+}
+
+function resizeQR(val) {
+  qrSize = parseInt(val, 10);
+  document.getElementById('qr-size-lbl').textContent = val + 'px';
+  if (currentUrl) buildQR(currentUrl, qrSize);
+}
+
+function downloadQR() {
+  var wrapper = document.getElementById("qr-wrapper");
+  var img    = wrapper.querySelector("img");
+  var canvas = wrapper.querySelector("canvas");
+  var src    = "";
+  if (img && img.src && img.src.indexOf("data:") === 0) {
+    src = img.src;
+  } else if (canvas) {
+    src = canvas.toDataURL("image/png");
+  } else {
+    alert("Generate a QR code first, then download.");
+    return;
+  }
+  var a = document.createElement("a");
+  a.href     = src;
+  a.download = "qr-code.png";
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+}
+
+/* ── shorten ── */
+function shorten() {
+  document.getElementById('error-bar').classList.remove('show');
+
+  var raw   = document.getElementById('long-url').value.trim();
+  var alias = document.getElementById('alias-input').value.trim().replace(/\s+/g,'').toLowerCase();
+
+  if (!raw) { showError('Please paste a URL to shorten.'); return; }
+  if (!/^https?:\/\//i.test(raw)) raw = 'https://' + raw;
+  try { new URL(raw); } catch(e) { showError("That URL doesn't look right — please check it."); return; }
+  if (alias && !/^[a-z0-9_-]+$/i.test(alias)) { showError('Alias can only use letters, numbers, hyphens, and underscores.'); return; }
+
+  var slug     = alias || randId(6);
+  var shortUrl = 'short.link/' + slug;
+  currentUrl   = raw;
+
+  var entry = {
+    slug:    slug,
+    shortUrl: shortUrl,
+    longUrl:  raw,
+    created:  new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short' }),
+    clicks:   0,
+    ts:       Date.now()
+  };
+
+  history_arr = [entry].concat(history_arr.filter(function(h){ return h.slug !== slug; })).slice(0, 20);
+  try { localStorage.setItem('gs_url_history', JSON.stringify(history_arr)); } catch(e) {}
+
+  document.getElementById('short-display').textContent = shortUrl;
+  document.getElementById('orig-display').textContent  = raw;
+  document.getElementById('stat-clicks').textContent   = '0';
+  document.getElementById('stat-saved').textContent    = String(Math.max(0, raw.length - shortUrl.length));
+  document.getElementById('stat-date').textContent     = entry.created;
+
+  var copyBtn = document.getElementById('copy-btn');
+  copyBtn.classList.remove('copied');
+  copyBtn.textContent = '\uD83D\uDCCB Copy link';
+
+  document.getElementById('results').classList.add('show');
+  document.getElementById('alias-input').value = '';
+
+  qrSize = parseInt(document.getElementById('qr-size').value, 10);
+  buildQR(raw, qrSize);
+  renderHistory();
+}
+
+function copyUrl() {
+  var text = document.getElementById('short-display').textContent;
+  navigator.clipboard.writeText(text).then(function(){
+    var btn = document.getElementById('copy-btn');
+    btn.classList.add('copied');
+    btn.textContent = '\u2713 Copied!';
+    setTimeout(function(){
+      btn.classList.remove('copied');
+      btn.textContent = '\uD83D\uDCCB Copy link';
+    }, 2200);
+  });
+}
+
+/* ── history ── */
+function loadHist(idx) {
+  var e = history_arr[idx];
+  if (!e) return;
+  currentUrl = e.longUrl;
+  document.getElementById('long-url').value            = e.longUrl;
+  document.getElementById('short-display').textContent = e.shortUrl;
+  document.getElementById('orig-display').textContent  = e.longUrl;
+  e.clicks++;
+  document.getElementById('stat-clicks').textContent   = String(e.clicks);
+  document.getElementById('stat-saved').textContent    = String(Math.max(0, e.longUrl.length - e.shortUrl.length));
+  document.getElementById('stat-date').textContent     = e.created;
+  try { localStorage.setItem('gs_url_history', JSON.stringify(history_arr)); } catch(e2) {}
+  document.getElementById('results').classList.add('show');
+  qrSize = parseInt(document.getElementById('qr-size').value, 10);
+  buildQR(e.longUrl, qrSize);
+  renderHistory();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+function clearHistory() {
+  history_arr = [];
+  try { localStorage.removeItem('gs_url_history'); } catch(e) {}
+  renderHistory();
+}
+
+function renderHistory() {
+  var card = document.getElementById('history-card');
+  var list = document.getElementById('hist-list');
+  if (!history_arr.length) { card.classList.remove('show'); return; }
+  card.classList.add('show');
+  list.innerHTML = history_arr.map(function(h, i){
+    return '<div class="hist-item" onclick="loadHist(' + i + ')">'
+         + '<span class="hi-short">' + h.shortUrl + '</span>'
+         + '<span class="hi-long" title="' + h.longUrl + '">' + h.longUrl + '</span>'
+         + '<span class="hi-clicks">&#8599; ' + h.clicks + '</span>'
+         + '</div>';
+  }).join('');
+}
+
+/* ── init ── */
+document.getElementById('long-url').addEventListener('keydown', function(e){
+  if (e.key === 'Enter') shorten();
+});
+renderHistory();
+</script>
+</body>
+</html>
